@@ -1,0 +1,297 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChannelType {
+  PUBLIC
+  PRIVATE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+}
+
+enum TaskType {
+  PERSONAL
+  WORK
+  STUDY
+  LEISURE
+}
+
+model User {
+  id                       String                    @id @default(uuid())
+  email                    String                    @unique
+  name                     String?
+  bio                      String?
+  avatar                   String?
+  isVerified               Boolean                   @default(false)
+  createdAt                DateTime                  @default(now())
+  accounts                 Account[]
+  sessions                 Session[]
+  passwordResetTokens      PasswordResetToken[]
+  workspaceMembers         WorkspaceMember[]
+  channelMembers           ChannelMember[]
+  conversationParticipants ConversationParticipant[]
+  directMessages           DirectMessage[]
+  taskAttachments          TaskAttachment[]
+  tasks                    Task[]
+  createdTasks             Task[]                    @relation("createdBy")
+  assignedTasks            Task[]                    @relation("assignedTo")
+  fileUploads              FileUpload[]
+}
+
+model OTP {
+  id        String   @id @default(uuid())
+  email     String
+  code      String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  provider          String // e.g. "google", "github","email" etc.
+  providerAccountId String
+  password          String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  expiresAt    DateTime
+  refreshToken String   @unique
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Workspace {
+  id          String   @id @default(uuid())
+  name        String
+  ownerId     String
+  description String?
+  logo        String?
+  createdAt   DateTime @default(now())
+
+  members          WorkspaceMember[]
+  channels         Channel[]
+  workspaceInvites WorkspaceInvite[]
+  tasks            Task[]
+  fileUploads      FileUpload[]
+}
+
+model FileUpload {
+  id             String    @id @default(uuid())
+  fileName       String
+  fileUrl        String
+  fileSize       Int
+  uploadedBy     String
+  uploadedAt     DateTime  @default(now())
+  workspaceId    String
+  uploadedByUser User      @relation(fields: [uploadedBy], references: [id])
+  workspace      Workspace @relation(fields: [workspaceId], references: [id])
+}
+
+model WorkspaceMember {
+  id          String @id @default(uuid())
+  userId      String
+  workspaceId String
+  role        String // "admin" | "member"
+
+  user      User      @relation(fields: [userId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([userId, workspaceId])
+}
+
+model Channel {
+  id          String      @id @default(uuid())
+  name        String
+  type        ChannelType @default(PUBLIC)
+  workspaceId String
+  createdBy   String
+  createdAt   DateTime    @default(now())
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id])
+  messages  Message[]
+  members   ChannelMember[]
+  tasks     Task[]
+}
+
+model Message {
+  id        String      @id @default(uuid())
+  content   String?
+  type      MessageType @default(TEXT)
+  fileUrl   String?
+  senderId  String
+  channelId String
+  createdAt DateTime    @default(now())
+
+  channel Channel @relation(fields: [channelId], references: [id])
+}
+
+model ChannelMember {
+  id        String @id @default(uuid())
+  userId    String
+  channelId String
+
+  user    User    @relation(fields: [userId], references: [id])
+  channel Channel @relation(fields: [channelId], references: [id])
+
+  @@unique([userId, channelId])
+}
+
+model WorkspaceInvite {
+  id    String @id @default(uuid())
+  email String
+  token String @unique
+
+  workspaceId String
+  invitedBy   String
+
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+}
+
+model Conversation {
+  id        String @id @default(uuid())
+  uniqueKey String @unique
+
+  participants ConversationParticipant[]
+  messages     DirectMessage[]
+
+  createdAt DateTime @default(now())
+}
+
+model ConversationParticipant {
+  id String @id @default(uuid())
+
+  userId         String
+  conversationId String
+
+  user User @relation(fields: [userId], references: [id])
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+
+  @@unique([userId, conversationId])
+}
+
+model DirectMessage {
+  id String @id @default(uuid())
+
+  content String
+
+  senderId       String
+  conversationId String
+
+  createdAt DateTime @default(now())
+
+  sender User @relation(fields: [senderId], references: [id])
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+}
+
+model TaskAttachment {
+  id String @id @default(uuid())
+
+  taskId String
+
+  fileName String
+  fileUrl  String
+  fileSize Int
+
+  uploadedById String
+
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id])
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id])
+}
+
+model Task {
+  id String @id @default(uuid())
+
+  title       String
+  description String?
+
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  type        TaskType     @default(PERSONAL)
+  workspaceId String?
+  channelId   String?
+
+  assignedToId String?
+
+  createdById String
+
+  dueDate DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id])
+
+  channel Channel? @relation(fields: [channelId], references: [id])
+
+  assignedTo User? @relation("assignedTo", fields: [assignedToId], references: [id])
+
+  createdBy User @relation("createdBy", fields: [createdById], references: [id])
+
+  attachments TaskAttachment[]
+  user        User?            @relation(fields: [userId], references: [id])
+  userId      String?
+}
+
+model UserActivity {
+  id            String   @id @default(cuid())
+  userId        String
+  date          DateTime
+  activeSeconds Int
+
+  createdAt DateTime @default(now())
+}
